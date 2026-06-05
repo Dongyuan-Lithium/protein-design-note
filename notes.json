@@ -1,11 +1,17 @@
 {
   "title": "Protein Design Notes",
-  "repo": "",
+  "repo": "https://github.com/Dongyuan-Lithium/protein-design-note",
   "notes": [
     {
       "section": "Start Here",
       "notes": [
         { "id": "welcome", "title": "Welcome", "file": "notes/welcome.md" }
+      ]
+    },
+    {
+      "section": "Modules",
+      "notes": [
+        { "id": "object", "title": "1 · Object", "file": "notes/01-object.md" }
       ]
     }
   ]
