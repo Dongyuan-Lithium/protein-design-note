@@ -1,5 +1,6 @@
 /* Protein Design Notes — tiny no-build notes app.
-   Sidebar is a collapsible tree auto-built from each note's headings. */
+   The sidebar is a live table of contents: it follows your reading position,
+   auto-opening the section you're in and closing the ones you've left. */
 
 (function () {
   "use strict";
@@ -10,6 +11,7 @@
     filter: document.getElementById("filter"),
     sidebar: document.getElementById("sidebar"),
     backdrop: document.getElementById("backdrop"),
+    progress: document.getElementById("progress"),
     menuToggle: document.getElementById("menu-toggle"),
     themeToggle: document.getElementById("theme-toggle"),
     repoLink: document.getElementById("repo-link"),
@@ -17,10 +19,15 @@
     hljsDark: document.getElementById("hljs-dark"),
   };
 
+  const ACTIVE_LINE = 96;         // px below the top where a heading becomes "current"
+
   let modules = [];               // [{id, title, file}]
-  const outlines = {};            // moduleId -> nested heading nodes
-  const expanded = new Set();     // open node keys ("mod:<id>" or "<id>:sec-N")
+  const outlines = {};            // moduleId -> nested heading nodes (top H1 unwrapped)
   let currentRendered = null;     // moduleId whose markdown is in the article
+  let activeHeadingId = null;     // sec-N currently being read (drives the accordion)
+  let treeIndex = {};             // headingId -> { row, childrenEl, caret, hasChildren }
+  let filtering = false;
+  let scrollRaf = 0;
 
   /* ---------- Theme ---------- */
   function applyTheme(theme) {
@@ -33,14 +40,14 @@
   function initTheme() {
     let saved = null;
     try { saved = localStorage.getItem("pdn-theme"); } catch (e) {}
-    applyTheme(saved === "light" ? "light" : "dark"); // default dark
+    applyTheme(saved === "light" ? "light" : "dark");
   }
   els.themeToggle.addEventListener("click", function () {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(next);
   });
 
-  /* ---------- Sidebar (mobile) ---------- */
+  /* ---------- Mobile sidebar ---------- */
   function closeSidebar() { els.sidebar.classList.remove("open"); }
   els.menuToggle.addEventListener("click", function () { els.sidebar.classList.toggle("open"); });
   els.backdrop.addEventListener("click", closeSidebar);
@@ -55,12 +62,13 @@
       if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue; }
       if (inFence) continue;
       const m = line.match(/^(#{1,4})\s+(.+?)\s*#*\s*$/);
-      if (m) {
-        flat.push({ level: m[1].length, title: m[2].trim(), id: "sec-" + idx });
-        idx++;
-      }
+      if (m) { flat.push({ level: m[1].length, title: m[2].trim(), id: "sec-" + idx }); idx++; }
     }
-    return nest(flat);
+    let roots = nest(flat);
+    // A single top-level H1 is the note title — already shown as the module label,
+    // so unwrap it and let its H2 sections be the top of the tree (no duplicate row).
+    if (roots.length === 1 && roots[0].level === 1) roots = roots[0].children;
+    return roots;
   }
 
   function nest(flat) {
@@ -75,15 +83,14 @@
     return roots;
   }
 
-  function walk(nodes, fn) {
-    (nodes || []).forEach(function (n) { fn(n); walk(n.children, fn); });
-  }
-
-  function setDefaultExpanded(moduleId) {
-    expanded.add("mod:" + moduleId);
-    walk(outlines[moduleId], function (n) {
-      if (n.level <= 2 && n.children.length) expanded.add(moduleId + ":" + n.id);
-    });
+  // Chain of node ids from the outline root down to `headingId` (inclusive).
+  function pathToHeading(nodes, headingId, acc) {
+    for (let i = 0; i < (nodes || []).length; i++) {
+      const n = nodes[i];
+      if (n.id === headingId) { acc.push(n.id); return true; }
+      if (pathToHeading(n.children, headingId, acc)) { acc.push(n.id); return true; }
+    }
+    return false;
   }
 
   async function ensureOutline(mod) {
@@ -94,7 +101,6 @@
     } catch (e) {
       outlines[mod.id] = [];
     }
-    setDefaultExpanded(mod.id);
   }
 
   /* ---------- Markdown rendering ---------- */
@@ -102,7 +108,6 @@
     marked.setOptions({ gfm: true, breaks: false });
     els.article.innerHTML = marked.parse(md);
 
-    // Sequential heading ids (must match extractOutline's order)
     let i = 0;
     els.article.querySelectorAll("h1, h2, h3, h4").forEach(function (h) {
       const id = "sec-" + i++;
@@ -114,14 +119,12 @@
       h.appendChild(a);
     });
 
-    // Syntax highlight + copy buttons
     els.article.querySelectorAll("pre").forEach(function (pre) {
       const code = pre.querySelector("code");
       if (code) { try { hljs.highlightElement(code); } catch (e) {} }
       addCopyButton(pre);
     });
 
-    // Math
     if (window.renderMathInElement) {
       try {
         renderMathInElement(els.article, {
@@ -159,31 +162,28 @@
   }
 
   /* ---------- Routing ---------- */
-  function currentNoteId() {
-    return (location.hash.replace(/^#/, "").split("&")[0]) || "";
-  }
-  function currentHeadingId() {
-    return (location.hash.split("&")[1]) || "";
-  }
+  function currentNoteId() { return (location.hash.replace(/^#/, "").split("&")[0]) || ""; }
+  function currentHeadingId() { return (location.hash.split("&")[1]) || ""; }
+  function go(modId, headingId) { location.hash = "#" + modId + (headingId ? "&" + headingId : ""); }
 
   function scrollToHeading(headingId) {
     if (headingId) {
       const t = document.getElementById(headingId);
       if (t) { setTimeout(function () { t.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); return; }
     }
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0, behavior: "auto" });
   }
 
   async function loadNote(mod) {
     els.article.innerHTML = '<p class="loading">Loading…</p>';
+    activeHeadingId = null;
     try {
       const res = await fetch(mod.file, { cache: "no-cache" });
       if (!res.ok) throw new Error(res.status + " " + res.statusText);
       const md = await res.text();
       renderMarkdown(md, mod.id);
       currentRendered = mod.id;
-      if (!outlines[mod.id]) { outlines[mod.id] = extractOutline(md); setDefaultExpanded(mod.id); }
-      expanded.add("mod:" + mod.id);
+      if (!outlines[mod.id]) outlines[mod.id] = extractOutline(md);
       document.title = mod.title + " · Protein Design Notes";
     } catch (err) {
       currentRendered = null;
@@ -192,7 +192,6 @@
         '</code>.</p><p style="color:var(--text-faint)">' + String(err) + "</p>" +
         '<p style="color:var(--text-faint)">Tip: open this site through a web server (e.g. <code>python3 -m http.server</code>) or via GitHub Pages — opening the HTML file directly blocks fetch.</p>';
     }
-    renderSidebar();
   }
 
   function route() {
@@ -203,35 +202,32 @@
 
     const heading = currentHeadingId();
     if (currentRendered === mod.id) {
+      if (heading) activeHeadingId = heading;
       scrollToHeading(heading);
       renderSidebar();
+      updateActiveStates();
     } else {
-      loadNote(mod).then(function () { scrollToHeading(heading); });
+      loadNote(mod).then(function () {
+        if (heading) activeHeadingId = heading;
+        scrollToHeading(heading);
+        renderSidebar();
+        if (heading) updateActiveStates();
+        else requestAnimationFrame(refreshActive);
+      });
     }
     closeSidebar();
   }
   window.addEventListener("hashchange", route);
 
-  /* ---------- Sidebar tree rendering ---------- */
-  function toggle(key) { if (expanded.has(key)) expanded.delete(key); else expanded.add(key); }
-
-  async function toggleModule(mod) {
-    const k = "mod:" + mod.id;
-    if (expanded.has(k)) { expanded.delete(k); renderSidebar(); }
-    else { expanded.add(k); await ensureOutline(mod); renderSidebar(); }
-  }
-
+  /* ---------- Sidebar rows ---------- */
   function makeRow(opts) {
     const row = document.createElement("div");
-    row.className = "tree-row" + (opts.active ? " active" : "");
-    row.style.paddingLeft = (8 + opts.depth * 14) + "px";
+    row.className = "tree-row";
+    row.style.paddingLeft = (10 + opts.depth * 13) + "px";
 
     const caret = document.createElement("span");
-    caret.className = "tree-caret" + (opts.hasChildren ? "" : " leaf");
-    caret.textContent = opts.hasChildren ? (opts.isOpen ? "▾" : "▸") : "";
-    if (opts.hasChildren) {
-      caret.addEventListener("click", function (e) { e.stopPropagation(); opts.onCaret(); });
-    }
+    caret.className = "tree-caret" + (opts.hasChildren ? "" : " leaf") + (opts.open ? " open" : "");
+    caret.textContent = opts.hasChildren ? "▸" : "";
 
     const label = document.createElement("span");
     label.className = "tree-label";
@@ -239,39 +235,125 @@
 
     row.appendChild(caret);
     row.appendChild(label);
-    row.addEventListener("click", opts.onLabel);
+    row.addEventListener("click", opts.onClick);
+    row._caret = caret;
     return row;
   }
 
+  // Build a heading node's DOM once; scroll updates only toggle classes (smooth, no rebuild).
+  function buildNode(node, mod, depth) {
+    const hasChildren = node.children.length > 0;
+    const wrap = document.createElement("div");
+    wrap.className = "tree-item";
+
+    const row = makeRow({
+      depth: depth,
+      label: node.title,
+      hasChildren: hasChildren,
+      open: false,
+      onClick: function () { go(mod.id, node.id); },
+    });
+    wrap.appendChild(row);
+
+    let childrenEl = null;
+    if (hasChildren) {
+      childrenEl = document.createElement("div");
+      childrenEl.className = "tree-children collapsible";
+      node.children.forEach(function (c) { childrenEl.appendChild(buildNode(c, mod, depth + 1)); });
+      wrap.appendChild(childrenEl);
+    }
+
+    treeIndex[node.id] = { row: row, childrenEl: childrenEl, caret: row._caret, hasChildren: hasChildren };
+    return wrap;
+  }
+
+  /* ---------- Sidebar (normal mode) ---------- */
+  function renderSidebar() {
+    const q = els.filter.value.toLowerCase().trim();
+    if (q) { renderFiltered(q); return; }
+
+    filtering = false;
+    const activeMod = currentNoteId();
+    els.nav.innerHTML = "";
+    treeIndex = {};
+
+    modules.forEach(function (mod) {
+      const isCurrent = mod.id === activeMod;
+      const item = document.createElement("div");
+      item.className = "tree-item tree-module" + (isCurrent ? " current" : "");
+
+      const modRow = makeRow({
+        depth: 0,
+        label: mod.title,
+        hasChildren: true,
+        open: isCurrent,
+        onClick: function () { go(mod.id, ""); },
+      });
+      modRow.classList.add("tree-mod-row");
+      item.appendChild(modRow);
+
+      if (isCurrent && (outlines[mod.id] || []).length) {
+        const kids = document.createElement("div");
+        kids.className = "tree-children";           // the note's TOC: always visible
+        outlines[mod.id].forEach(function (n) { kids.appendChild(buildNode(n, mod, 1)); });
+        item.appendChild(kids);
+      }
+      els.nav.appendChild(item);
+    });
+
+    if (!els.nav.children.length) els.nav.innerHTML = '<div class="nav-empty">No notes yet.</div>';
+    updateActiveStates();
+  }
+
+  // Reflect the current reading position: open the active branch, close the rest.
+  function updateActiveStates() {
+    if (filtering) return;
+    const pathSet = new Set();
+    if (activeHeadingId && outlines[currentNoteId()]) {
+      const path = [];
+      pathToHeading(outlines[currentNoteId()], activeHeadingId, path);
+      path.forEach(function (id) { pathSet.add(id); });
+    }
+
+    Object.keys(treeIndex).forEach(function (id) {
+      const entry = treeIndex[id];
+      entry.row.classList.toggle("active", id === activeHeadingId);
+      if (entry.hasChildren) {
+        const open = pathSet.has(id);
+        entry.childrenEl.classList.toggle("open", open);
+        entry.caret.classList.toggle("open", open);
+      }
+    });
+
+    if (activeHeadingId && treeIndex[activeHeadingId]) scrollRowIntoView(treeIndex[activeHeadingId].row);
+  }
+
+  function scrollRowIntoView(row) {
+    const sb = els.sidebar, r = row.getBoundingClientRect(), s = sb.getBoundingClientRect();
+    if (r.top < s.top + 10) sb.scrollTop += r.top - s.top - 10;
+    else if (r.bottom > s.bottom - 10) sb.scrollTop += r.bottom - s.bottom + 10;
+  }
+
+  /* ---------- Sidebar (filter mode) ---------- */
   function nodeMatches(node, q) {
-    if (!q) return true;
     if (node.title.toLowerCase().indexOf(q) !== -1) return true;
     return node.children.some(function (c) { return nodeMatches(c, q); });
   }
 
-  function renderNode(node, mod, depth, q, activeHeading) {
-    if (q && !nodeMatches(node, q)) return null;
-    const key = mod.id + ":" + node.id;
+  function renderFilteredNode(node, mod, depth, q) {
+    if (!nodeMatches(node, q)) return null;
     const hasChildren = node.children.length > 0;
-    const isOpen = q ? true : expanded.has(key);
-
     const wrap = document.createElement("div");
     wrap.className = "tree-item";
     wrap.appendChild(makeRow({
-      depth: depth,
-      label: node.title,
-      hasChildren: hasChildren,
-      isOpen: isOpen,
-      active: mod.id === currentNoteId() && activeHeading === node.id,
-      onCaret: function () { toggle(key); renderSidebar(); },
-      onLabel: function () { location.hash = "#" + mod.id + "&" + node.id; },
+      depth: depth, label: node.title, hasChildren: hasChildren, open: true,
+      onClick: function () { go(mod.id, node.id); },
     }));
-
-    if (hasChildren && isOpen) {
+    if (hasChildren) {
       const kids = document.createElement("div");
       kids.className = "tree-children";
       node.children.forEach(function (c) {
-        const el = renderNode(c, mod, depth + 1, q, activeHeading);
+        const el = renderFilteredNode(c, mod, depth + 1, q);
         if (el) kids.appendChild(el);
       });
       wrap.appendChild(kids);
@@ -279,51 +361,77 @@
     return wrap;
   }
 
-  function renderSidebar() {
-    const q = els.filter.value.toLowerCase().trim();
-    const activeMod = currentNoteId();
-    const activeHeading = currentHeadingId();
+  function renderFiltered(q) {
+    filtering = true;
     els.nav.innerHTML = "";
-
+    treeIndex = {};
     modules.forEach(function (mod) {
       const outline = outlines[mod.id] || [];
-      const moduleMatches = !q || mod.title.toLowerCase().indexOf(q) !== -1 ||
-        outline.some(function (n) { return nodeMatches(n, q); });
-      if (!moduleMatches) return;
-
-      const modKey = "mod:" + mod.id;
-      const isOpen = q ? true : expanded.has(modKey);
+      const titleHit = mod.title.toLowerCase().indexOf(q) !== -1;
+      const hits = outline.filter(function (n) { return nodeMatches(n, q); });
+      if (!titleHit && !hits.length) return;
 
       const item = document.createElement("div");
       item.className = "tree-item tree-module";
-      item.appendChild(makeRow({
-        depth: 0,
-        label: mod.title,
-        hasChildren: true,
-        isOpen: isOpen,
-        active: mod.id === activeMod && !activeHeading,
-        onCaret: function () { toggleModule(mod); },
-        onLabel: function () { location.hash = "#" + mod.id; },
-      }));
+      const modRow = makeRow({
+        depth: 0, label: mod.title, hasChildren: true, open: true,
+        onClick: function () { go(mod.id, ""); },
+      });
+      modRow.classList.add("tree-mod-row");
+      item.appendChild(modRow);
 
-      if (isOpen && outline.length) {
+      const shown = titleHit ? outline : hits;
+      if (shown.length) {
         const kids = document.createElement("div");
         kids.className = "tree-children";
-        outline.forEach(function (n) {
-          const el = renderNode(n, mod, 1, q, activeHeading);
+        shown.forEach(function (n) {
+          const el = renderFilteredNode(n, mod, 1, q);
           if (el) kids.appendChild(el);
         });
         item.appendChild(kids);
       }
       els.nav.appendChild(item);
     });
-
-    if (!els.nav.children.length) {
-      els.nav.innerHTML = '<div class="nav-empty">No notes' + (q ? " match" : " yet") + ".</div>";
-    }
+    if (!els.nav.children.length) els.nav.innerHTML = '<div class="nav-empty">No notes match.</div>';
   }
 
   els.filter.addEventListener("input", renderSidebar);
+
+  /* ---------- Scroll spy + reading progress ---------- */
+  function computeActiveHeading() {
+    const heads = els.article.querySelectorAll("h1, h2, h3, h4");
+    if (!heads.length) return null;
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+      return heads[heads.length - 1].id;        // pinned to the last section at the very bottom
+    }
+    let current = heads[0].id;
+    for (let i = 0; i < heads.length; i++) {
+      if (heads[i].getBoundingClientRect().top - ACTIVE_LINE <= 1) current = heads[i].id;
+      else break;
+    }
+    return current;
+  }
+
+  function updateProgress() {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    els.progress.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + "%";
+  }
+
+  function refreshActive() {
+    const id = computeActiveHeading();
+    if (id !== activeHeadingId) { activeHeadingId = id; updateActiveStates(); }
+  }
+
+  function onScroll() {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(function () {
+      scrollRaf = 0;
+      updateProgress();
+      if (!filtering) refreshActive();
+    });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
 
   /* ---------- Boot ---------- */
   async function boot() {
@@ -338,11 +446,11 @@
     if (manifest.title) document.querySelector(".brand-text").textContent = manifest.title;
     if (manifest.repo) { els.repoLink.href = manifest.repo; els.repoLink.hidden = false; }
 
-    // Pre-build outlines so the tree is fully browsable from the start.
+    // Prebuild outlines so search works across notes from the start.
     await Promise.all(modules.map(function (m) { return ensureOutline(m); }));
 
-    renderSidebar();
     route();
+    updateProgress();
   }
 
   boot();

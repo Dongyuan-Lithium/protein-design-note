@@ -3,6 +3,11 @@
   "repo": "https://github.com/Dongyuan-Lithium/protein-design-note",
   "modules": [
     { "id": "welcome", "title": "Welcome", "file": "notes/welcome.md" },
-    { "id": "object", "title": "Module 1 · Object", "file": "notes/01-object.md" }
+    { "id": "intro", "title": "总览 · 知识树", "file": "notes/intro.md" },
+    { "id": "object", "title": "Module 1 · Object", "file": "notes/01-object.md" },
+    { "id": "structure", "title": "Module 2 · Structure", "file": "notes/02.md" },
+    { "id": "folding", "title": "Module 3 · Folding", "file": "notes/03.md" },
+    { "id": "function", "title": "Module 4 · Function", "file": "notes/04.md" },
+    { "id": "design", "title": "Module 5 · Design Evidence", "file": "notes/05.md" }
   ]
 }
