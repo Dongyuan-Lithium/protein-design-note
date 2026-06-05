@@ -47,9 +47,9 @@ Protein Design Biology
 
 ---
 
-# 1.1 Amino Acid：蛋白质的基本化学单元
+## 1.1 Amino Acid：蛋白质的基本化学单元
 
-## 1.1.1 知识树位置
+### 1.1.1 知识树位置
 
 ```text
 Protein object
@@ -74,9 +74,7 @@ structure = 零件在 3D 空间中的装配方式
 function = 装配后机器能做什么
 ```
 
----
-
-# 1.1.2 严格定义
+### 1.1.2 严格定义
 
 **Amino acid / 氨基酸** 是一种同时含有：
 
@@ -129,9 +127,7 @@ common scaffold + variable side chain
 固定主体 + 可变插件
 ```
 
----
-
-# 1.1.3 更严谨一点：生理 pH 下的氨基酸
+### 1.1.3 更严谨一点：生理 pH 下的氨基酸
 
 上面画的是简化图。实际在接近中性 pH 的水溶液中，氨基酸常常以 **zwitterion / 两性离子** 形式存在：
 
@@ -152,13 +148,11 @@ carboxyl group 通常带负电：COO-
 
 这点以后很重要，因为 protein 是在水环境里工作的，电荷、极性、溶剂相互作用都会影响结构和功能。
 
----
-
-# 1.1.4 最小例子：三个氨基酸
+### 1.1.4 最小例子：三个氨基酸
 
 先看三个最小代表。
 
-## Glycine / G / 甘氨酸
+#### Glycine / G / 甘氨酸
 
 ```text
 R = H
@@ -178,9 +172,7 @@ no real side chain
 
 > Glycine 很灵活，常出现在 tight turns / loops 中，因为它空间限制小。
 
----
-
-## Alanine / A / 丙氨酸
+#### Alanine / A / 丙氨酸
 
 ```text
 R = CH3
@@ -216,9 +208,7 @@ Leucine → Alanine
 
 > 第 45 位的大疏水 side chain 是否对结构或结合重要？
 
----
-
-## Aspartate / D / 天冬氨酸
+#### Aspartate / D / 天冬氨酸
 
 ```text
 R = negatively charged carboxylate group
@@ -238,9 +228,7 @@ can participate in active sites
 
 > Aspartate 带负电，经常参与电荷相互作用，也常见于 enzyme active site。
 
----
-
-# 1.1.5 氨基酸不是“字母”，而是化学对象
+### 1.1.5 氨基酸不是“字母”，而是化学对象
 
 在 ML 论文里，蛋白序列经常写成：
 
@@ -273,14 +261,12 @@ protein sequence 不是普通字符串；
 
 这句话非常重要。
 
----
-
-# 1.1.6 20 种氨基酸应该怎么记？
+### 1.1.6 20 种氨基酸应该怎么记？
 
 不要一开始硬背 20 个。
 先按 **chemical role** 记。
 
-## 第一层分类
+#### 第一层分类
 
 ```text
 20 amino acids
@@ -301,9 +287,7 @@ protein sequence 不是普通字符串；
         Glycine, Proline, Cysteine 等结构特性特殊
 ```
 
----
-
-## 简化表
+#### 简化表
 
 | 类型          | 代表氨基酸         | 核心直觉    | protein design 里的意义          |
 | ----------- | ------------- | ------- | ---------------------------- |
@@ -321,9 +305,7 @@ protein sequence 不是普通字符串；
 每个 amino acid = 一个带有特定大小、电荷、极性、形状、柔性的 side chain。
 ```
 
----
-
-# 1.1.7 Side Chain 是 protein design 的核心
+### 1.1.7 Side Chain 是 protein design 的核心
 
 在蛋白质中，主链形成整体骨架，但 side chains 决定很多局部性质。
 
@@ -386,9 +368,7 @@ polar or charged residues
 
 因为它们可以和水相互作用，提高 solubility。
 
----
-
-# 1.1.8 一个最小设计例子
+### 1.1.8 一个最小设计例子
 
 假设我们有一个小蛋白的某个位置：
 
@@ -432,9 +412,7 @@ D or K
 
 这就是 protein design 的基本直觉之一。
 
----
-
-# 1.1.9 这和 ProteinMPNN / inverse folding 的关系
+### 1.1.9 这和 ProteinMPNN / inverse folding 的关系
 
 ProteinMPNN 这类模型做的事情可以粗略理解为：
 
@@ -466,11 +444,11 @@ structure → sequence
 
 ---
 
-# 1.2 Residue：氨基酸进入蛋白链后的形式
+## 1.2 Residue：氨基酸进入蛋白链后的形式
 
 现在进入第二个概念。
 
-## 1.2.1 知识树位置
+### 1.2.1 知识树位置
 
 ```text
 Amino acid
@@ -482,9 +460,7 @@ Polypeptide chain
 Protein structure
 ```
 
----
-
-## 1.2.2 定义
+### 1.2.2 定义
 
 **Residue / 残基** 指的是：
 
@@ -504,9 +480,7 @@ dipeptide + H2O
 
 形成链之后，原来的 amino acid 不再是完整游离氨基酸，而是蛋白链的一部分，所以叫 residue。
 
----
-
-## 1.2.3 Amino acid vs residue
+### 1.2.3 Amino acid vs residue
 
 这是一个重要区别。
 
@@ -543,9 +517,9 @@ Lysine 32 is a catalytic residue.
 
 ---
 
-# 1.3 Peptide Bond：残基之间怎么连起来？
+## 1.3 Peptide Bond：残基之间怎么连起来？
 
-## 1.3.1 定义
+### 1.3.1 定义
 
 **Peptide bond / 肽键** 是一个 amino acid 的 carboxyl group 和另一个 amino acid 的 amino group 之间形成的共价键。
 
@@ -565,9 +539,7 @@ AA1-CO-NH-AA2 + H2O
 
 就是 peptide bond。
 
----
-
-## 1.3.2 肽键为什么重要？
+### 1.3.2 肽键为什么重要？
 
 因为 peptide bond 让 amino acids 连成线性链：
 
@@ -585,7 +557,7 @@ polypeptide chain
 
 ---
 
-# 1.4 Polypeptide Chain：蛋白质首先是一条有方向的链
+## 1.4 Polypeptide Chain：蛋白质首先是一条有方向的链
 
 蛋白质链有方向性。
 
@@ -655,9 +627,9 @@ EDCBA
 
 ---
 
-# 1.5 Protein Sequence：蛋白质的一维表示
+## 1.5 Protein Sequence：蛋白质的一维表示
 
-## 1.5.1 定义
+### 1.5.1 定义
 
 **Protein sequence** 是蛋白质中 residues 按 N-terminus 到 C-terminus 顺序排列的一维表示。
 
@@ -669,9 +641,7 @@ MKTFFVLLL...
 
 每个字母代表一个 residue type。
 
----
-
-## 1.5.2 Sequence 是抽象表示，不是完整蛋白
+### 1.5.2 Sequence 是抽象表示，不是完整蛋白
 
 这点很重要。
 
@@ -714,7 +684,7 @@ experiment
 
 ---
 
-# 1.6 把今天内容合成一张小树
+## 1.6 把今天内容合成一张小树
 
 ```text
 Protein object
@@ -740,7 +710,7 @@ Protein object
 
 ---
 
-# 1.7 今天最核心的 mental model
+## 1.7 今天最核心的 mental model
 
 你要先记住这个：
 
@@ -779,7 +749,7 @@ experimental expressibility
 
 ---
 
-# 1.8 论文中常见表达
+## 1.8 论文中常见表达
 
 以后你读论文时会看到这些表达：
 
@@ -827,7 +797,7 @@ designed sequence
 
 ---
 
-# 1.9 检查问题
+## 1.9 检查问题
 
 你现在应该能回答：
 
@@ -840,7 +810,7 @@ designed sequence
 
 ---
 
-# 下一步
+## 下一步
 
 下一节继续在 **Object** 这棵树里往下走，但会进入更关键的结构接口：
 
