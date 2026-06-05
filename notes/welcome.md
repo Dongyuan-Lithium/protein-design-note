@@ -1,4 +1,4 @@
-# Welcome 👋
+# Welcome
 
 这是我学习生物时，让 GPT 当老师整理出来的笔记，记录 protein design 领域的一些基本知识。
 
